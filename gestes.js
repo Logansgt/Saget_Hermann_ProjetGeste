@@ -24,10 +24,27 @@ const SORTIE_PINCE = 0.5;
 const STABILITE = 3;
 let detecteur;
 let aspect = 16 / 9;
-let geste = 'aucune';
-let candidat = 'aucune';
 let compte = 0;
 
+
+// Pour reconnaitre les deux mains
+
+class Main {
+    constructor(couleur) {
+        this.couleur = couleur;
+        this.centre = null;
+        this.reinitialiser();
+    }
+    reinitialiser() {
+        this.geste = "aucun";
+        this.nouveauGeste = "aucun";
+        this.compte = 0;
+        this.centre = null;
+    }
+}
+
+const mainGauche = new Main('lime');
+const mainDroite = new Main('crimson');
 
 // Étape 1 : la caméra
 
@@ -66,7 +83,7 @@ async function chargerModele() {
             delegate: 'GPU',
         },
         runningMode: 'VIDEO',
-        numHands: 1,
+        numHands: 2,
     });
 
     return detecteur;
@@ -131,43 +148,64 @@ let compteurImages = 0;
 
 
 function boucle(maintenant) {
-
     const debut = performance.now();
     const res = detecteur.detectForVideo(video, maintenant);
-    const fin = performance.now();
-    duree.textContent = (fin - debut).toFixed(2) + " ms";
+    duree.textContent = (performance.now() - debut).toFixed(2) + " ms";
     ctx.clearRect(0, 0, width, height);
-    const points = res.landmarks[0];
 
-    if (points) {
-        if (voirPoints.checked) {
-            dessinerMain(points, 'lime');
-        }
+    const vues = new Set();
+
+    for (const [main, points] of affecter(res.landmarks)) {
+        vues.add(main);
+        main.centre = points[9];
+
+        if (voirPoints.checked) dessinerMain(points, main.couleur);
 
         const mesures = mesurer(points);
-
-        ecartHTML.textContent = mesures.ecart.toFixed(2);
-        doigtsHTML.textContent = mesures.nbTendus;
-        const brut = classer(mesures, geste === 'pincement');
-        majGeste(brut);
-
-    } else {
-        ecartHTML.textContent = "-";
-        doigtsHTML.textContent = "-";
-        geste = 'aucune';
-        candidat = 'aucune';
-        compte = 0;
+        const brut = classer(mesures, main.geste === 'pincement');
+        majGeste(brut, main);
     }
-    gesteHTML.textContent = geste;
-    gesteHTML.className = `pastille ${geste}`;
-    compteurImages++;
 
-    if (maintenant - derniereSeconde >= 1000) {
-        ips.textContent = compteurImages;
-        compteurImages = 0;
-        derniereSeconde = maintenant;
+    for (const m of [mainGauche, mainDroite]) {
+        if (!vues.has(m)) m.reinitialiser();
     }
+    gesteHTML.textContent = `G : ${mainGauche.geste} | D : ${mainDroite.geste}`;
     video.requestVideoFrameCallback(boucle);
+}
+
+const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+
+// Pour une main détectée, il faut trouver c'est laquelle
+function choisirMain(centre, dejaPrises) {
+    const libres = [mainGauche, mainDroite].filter(m => !dejaPrises.includes(m));
+
+    // celles qu'on a déja vues : on prend la main plus proche
+    const connues = libres.filter(m => m.centre);
+    if (connues.length > 0) {
+        return connues.reduce((a, b) =>
+            distance(centre, a.centre) < distance(centre, b.centre) ? a : b);
+    }
+
+    // sinon position à l'écran 
+    const parDefaut = mainDroite;
+    if (centre.x > 0.5) {
+        mainGauche
+    } else {
+        mainDroite;
+    }
+    return libres.includes(parDefaut) ? parDefaut : libres[0];
+}
+
+function affecter(landmarks) {
+    const paires = [];
+    const prises = [];
+
+    for (const points of landmarks) {
+        const main = choisirMain(points[9], prises);
+        prises.push(main);
+        paires.push([main, points]);
+    }
+    return paires;
 }
 
 
@@ -221,19 +259,15 @@ function classer(mesures, pinceAvant) {
     return 'autre';
 }
 
-function majGeste(brut) {
-    if (brut === geste) {
-        compte = 0;
+function majGeste(brut, main) {
+    if (brut === main.geste) {
+        main.compte = 0;
     } else {
-        if (brut === candidat) {
-            compte++;
-        } else {
-            candidat = brut;
-            compte = 1;
-        }
-        if (compte >= STABILITE) {
-            geste = brut;
-            compte = 0;
+        if (brut === main.nouveauGeste) main.compte++;
+        else { main.nouveauGeste = brut; main.compte = 1; }
+        if (main.compte >= STABILITE) {
+            main.geste = brut;
+            main.compte = 0;
         }
     }
 }
