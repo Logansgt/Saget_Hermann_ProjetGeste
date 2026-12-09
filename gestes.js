@@ -268,6 +268,45 @@ function majGeste(brut, main) {
 
 // Étape 6 : le curseur
 
+const ALPHA = 0.5;
+let curseur = null;
+
+function majCurseur(p) {
+  const prise = versEcran({
+    x: (p[4].x + p[8].x) / 2,
+    y: (p[4].y + p[8].y) / 2,
+  });
+  if (curseur === null) {
+    curseur = prise;
+  } else {
+    curseur.x += ALPHA * (prise.x - curseur.x);
+    curseur.y += ALPHA * (prise.y - curseur.y);
+  }
+}
+
+function dessinerCurseur(progressionPoing = 0) {
+  if (!curseur) return;
+
+  if (progressionPoing > 0) {
+    ctx.beginPath();
+    ctx.arc(curseur.x, curseur.y, 40, -Math.PI / 2, -Math.PI / 2 + progressionPoing * 2 * Math.PI);
+    ctx.strokeStyle = '#c2410c';
+    ctx.lineWidth = 6;
+    ctx.stroke();
+  }
+
+  ctx.beginPath();
+  ctx.arc(curseur.x, curseur.y, 14, 0, Math.PI * 2);
+  if (geste === 'pincement') {
+    ctx.fillStyle = 'white';
+    ctx.fill();
+  } else {
+    ctx.strokeStyle = 'white';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+  }
+}
+
 // Étape 7 : attraper, déplacer, déposer
 
 // Étape 8 : les zones et le score
