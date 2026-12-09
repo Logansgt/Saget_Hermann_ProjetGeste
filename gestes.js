@@ -15,9 +15,6 @@ const demarrer = document.getElementById('demarrer');
 const voirCamera = document.getElementById('voirCamera');
 const voirPoints = document.getElementById('voirPoints');
 const duree = document.getElementById('duree');
-const ips = document.getElementById('ips');
-const ecartHTML = document.getElementById('ecart');
-const doigtsHTML = document.getElementById('doigts');
 const gesteHTML = document.getElementById('geste');
 const ENTREE_PINCE = 0.35;
 const SORTIE_PINCE = 0.5;
@@ -41,6 +38,7 @@ class Main {
         this.nouveauGeste = "aucun";
         this.compte = 0;
         this.centre = null;
+        this.curseur = null;
     }
 }
 
@@ -158,12 +156,14 @@ function boucle(maintenant) {
     for (const [main, points] of affecter(res.landmarks)) {
         vues.add(main);
         main.centre = points[9];
+        majCurseur(main, points);
 
         if (voirPoints.checked) dessinerMain(points, main.couleur);
 
         const mesures = mesurer(points);
         const brut = classer(mesures, main);
         majGeste(brut, main);
+        dessinerCurseur(main);
     }
 
     for (const m of mains) {
@@ -240,15 +240,15 @@ function classer(mesures, main) {
 
     if (mesures.indexLoin && mesures.ecart < seuil) {
         main.pincement = true;
-    }else{
+    } else {
         main.pincement = false;
     }
     console.log(main.pincement);
     return;
 }
 
-function dessiner(main){
-    if(main.pincement){
+function dessiner(main) {
+    if (main.pincement) {
         return
     }
 }
@@ -269,42 +269,42 @@ function majGeste(brut, main) {
 // Étape 6 : le curseur
 
 const ALPHA = 0.5;
-let curseur = null;
 
-function majCurseur(p) {
-  const prise = versEcran({
-    x: (p[4].x + p[8].x) / 2,
-    y: (p[4].y + p[8].y) / 2,
-  });
-  if (curseur === null) {
-    curseur = prise;
-  } else {
-    curseur.x += ALPHA * (prise.x - curseur.x);
-    curseur.y += ALPHA * (prise.y - curseur.y);
-  }
+function majCurseur(main, p) {
+    const prise = versEcran({
+        x: (p[4].x + p[8].x) / 2,
+        y: (p[4].y + p[8].y) / 2,
+    });
+    if (main.curseur === null) {
+        main.curseur = prise;
+    } else {
+        main.curseur.x += ALPHA * (prise.x - main.curseur.x);
+        main.curseur.y += ALPHA * (prise.y - main.curseur.y);
+    }
 }
 
-function dessinerCurseur(progressionPoing = 0) {
-  if (!curseur) return;
+function dessinerCurseur(main, progressionPoing = 0) {
+    const c = main.curseur;
+    if (!c) return;
 
-  if (progressionPoing > 0) {
+    if (progressionPoing > 0) {
+        ctx.beginPath();
+        ctx.arc(c.x, c.y, 40, -Math.PI / 2, -Math.PI / 2 + progressionPoing * 2 * Math.PI);
+        ctx.strokeStyle = '#c2410c';
+        ctx.lineWidth = 6;
+        ctx.stroke();
+    }
+
     ctx.beginPath();
-    ctx.arc(curseur.x, curseur.y, 40, -Math.PI / 2, -Math.PI / 2 + progressionPoing * 2 * Math.PI);
-    ctx.strokeStyle = '#c2410c';
-    ctx.lineWidth = 6;
-    ctx.stroke();
-  }
-
-  ctx.beginPath();
-  ctx.arc(curseur.x, curseur.y, 14, 0, Math.PI * 2);
-  if (geste === 'pincement') {
-    ctx.fillStyle = 'white';
-    ctx.fill();
-  } else {
-    ctx.strokeStyle = 'white';
-    ctx.lineWidth = 3;
-    ctx.stroke();
-  }
+    ctx.arc(c.x, c.y, 14, 0, Math.PI * 2);
+    if (main.geste === 'pincement') {
+        ctx.fillStyle = main.couleur;
+        ctx.fill();
+    } else {
+        ctx.strokeStyle = main.couleur;
+        ctx.lineWidth = 3;
+        ctx.stroke();
+    }
 }
 
 // Étape 7 : attraper, déplacer, déposer
