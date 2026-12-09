@@ -9,9 +9,9 @@ import { FilesetResolver, HandLandmarker } from 'https://cdn.jsdelivr.net/npm/@m
 const video = document.getElementById('video');
 const calque = document.getElementById('calque');
 const ctx = calque.getContext('2d');
-const W = calque.width, H = calque.height;          // 1280 x 720
+const width = calque.width, height = calque.height;          // 1280 x 720
 const etat = document.getElementById('etat');
-const demarrer = document.getElementById('demarrer')
+const demarrer = document.getElementById('demarrer');
 const voirCamera = document.getElementById('voirCamera');
 const voirPoints = document.getElementById('voirPoints');
 const duree = document.getElementById('duree');
@@ -19,19 +19,19 @@ const ips = document.getElementById('ips');
 const ecartHTML = document.getElementById('ecart');
 const doigtsHTML = document.getElementById('doigts');
 const gesteHTML = document.getElementById('geste');
-const ENTREE_PINCE = 0.35; 
+const ENTREE_PINCE = 0.35;
 const SORTIE_PINCE = 0.5;
 const STABILITE = 3;
 let detecteur;
 let aspect = 16 / 9;
-let geste = 'aucun';
-let candidat = 'aucun';
+let geste = 'aucune';
+let candidat = 'aucune';
 let compte = 0;
 
 
 // Étape 1 : la caméra
 
-export async function demarrerCamera() {
+async function demarrerCamera() {
     if (SIMULATION) {
         await demarrerCameraSimulee(video);
     } else {
@@ -43,17 +43,6 @@ export async function demarrerCamera() {
     }
     return video.videoWidth / video.videoHeight;
 }
-
-//demarrer.addEventListener('click', async function () {
-//    try {
-//        demarrer.setAttribute("disabled", true);
-//        let aspect = await demarrerCamera();
-//        print(aspect);
-//        video.requestVideoFrameCallback(boucle);
-//    }catch(err){
-//        etat.innerHTML = err.message
-//   }
-//})
 
 voirCamera.addEventListener('change', function () {
     video.hidden = !voirCamera.checked;
@@ -86,12 +75,9 @@ async function chargerModele() {
 demarrer.addEventListener('click', async function () {
     try {
         demarrer.setAttribute("disabled", true);
-        etat.textContent = "Chargement du modèle…";
         detecteur = await chargerModele();
-        etat.textContent = "Démarrage de la caméra…";
         aspect = await demarrerCamera();
         console.log(aspect);
-        etat.textContent = "Caméra démarrée !";
         video.requestVideoFrameCallback(boucle);
 
     } catch (err) {
@@ -102,10 +88,10 @@ demarrer.addEventListener('click', async function () {
 
 // Étape 3 : la boucle et le dessin de la main
 
-function versEcran(p) {
+function versEcran(point) {
     return {
-        x: (1 - p.x) * W,
-        y: p.y * H
+        x: (1 - point.x) * width,
+        y: point.y * height
     };
 }
 
@@ -121,18 +107,18 @@ function dessinerMain(points, couleur) {
     ctx.strokeStyle = couleur;
     ctx.lineWidth = 3;
 
-    for (const [i, j] of SEGMENTS) {
-        const a = versEcran(points[i]);
-        const b = versEcran(points[j]);
+    for (const [indiceA, indiceB] of SEGMENTS) {
+        const pointA = versEcran(points[indiceA]);
+        const pointB = versEcran(points[indiceB]);
         ctx.beginPath();
-        ctx.moveTo(a.x, a.y);
-        ctx.lineTo(b.x, b.y);
+        ctx.moveTo(pointA.x, pointA.y);
+        ctx.lineTo(pointB.x, pointB.y);
         ctx.stroke();
     }
     ctx.fillStyle = 'white';
 
-    for (const p of points) {
-        const pos = versEcran(p);
+    for (const point of points) {
+        const pos = versEcran(point);
 
         ctx.beginPath();
         ctx.arc(pos.x, pos.y, 4, 0, Math.PI * 2);
@@ -150,7 +136,7 @@ function boucle(maintenant) {
     const res = detecteur.detectForVideo(video, maintenant);
     const fin = performance.now();
     duree.textContent = (fin - debut).toFixed(2) + " ms";
-    ctx.clearRect(0, 0, W, H);
+    ctx.clearRect(0, 0, width, height);
     const points = res.landmarks[0];
 
     if (points) {
@@ -158,14 +144,12 @@ function boucle(maintenant) {
             dessinerMain(points, 'lime');
         }
 
-        const m = mesurer(points);
+        const mesures = mesurer(points);
 
-        ecartHTML.textContent = m.ecart.toFixed(2);
-        doigtsHTML.textContent = m.nbTendus;
-        const brut = classer(m, geste === 'pincement');
+        ecartHTML.textContent = mesures.ecart.toFixed(2);
+        doigtsHTML.textContent = mesures.nbTendus;
+        const brut = classer(mesures, geste === 'pincement');
         majGeste(brut);
-        console.log("Écart pouce-index :", m.ecart);
-        console.log("Index éloigné :", m.indexLoin);
 
     } else {
         ecartHTML.textContent = "-";
@@ -189,30 +173,30 @@ function boucle(maintenant) {
 
 // Étape 4 : mesurer la main
 
-const dist = (a, b) => Math.hypot(
-    (a.x - b.x) * aspect,
-    a.y - b.y
+const dist = (pointA, pointB) => Math.hypot(
+    (pointA.x - pointB.x) * aspect,
+    pointA.y - pointB.y
 );
 
-const tailleMain = (p) => dist(p[0], p[9]);
+const tailleMain = (points) => dist(points[0], points[9]);
 
-function doigtTendu(p, bout, milieu) {
-    return dist(p[bout], p[0]) >
-        dist(p[milieu], p[0]) * 1.1;
+function doigtTendu(points, bout, milieu) {
+    return dist(points[bout], points[0]) >
+        dist(points[milieu], points[0]) * 1.1;
 }
 
-function mesurer(p) {
+function mesurer(points) {
 
     // Ecart pouce-index
-    const ecart = dist(p[4], p[8]) / tailleMain(p);
+    const ecart = dist(points[4], points[8]) / tailleMain(points);
 
     const doigts = [[8, 6], [12, 10], [16, 14], [20, 18]];
 
     const nbTendus = doigts
-        .map(([bout, milieu]) => doigtTendu(p, bout, milieu))
+        .map(([bout, milieu]) => doigtTendu(points, bout, milieu))
         .filter(Boolean).length;
     const indexLoin =
-        dist(p[8], p[0]) > dist(p[5], p[0]) * 1.15;
+        dist(points[8], points[0]) > dist(points[5], points[0]) * 1.15;
 
     return { ecart, nbTendus, indexLoin };
 }
@@ -221,16 +205,16 @@ function mesurer(p) {
 // Étape 5 : reconnaître le geste
 
 
-function classer(m, pinceAvant) {
+function classer(mesures, pinceAvant) {
     const seuil = pinceAvant ? SORTIE_PINCE : ENTREE_PINCE;
 
-    if (m.indexLoin && m.ecart < seuil) {
+    if (mesures.indexLoin && mesures.ecart < seuil) {
         return 'pincement';
     }
-    if (m.nbTendus === 0) {
+    if (mesures.nbTendus === 0) {
         return 'poing';
     }
-    if (m.nbTendus >= 3) {
+    if (mesures.nbTendus >= 3) {
         return 'ouverte';
     }
 
