@@ -43,8 +43,7 @@ class Main {
     }
 }
 
-const mainGauche = new Main('lime');
-const mainDroite = new Main('crimson');
+const mains = [new Main('lime'), new Main('crimson')];
 
 // Étape 1 : la caméra
 
@@ -166,42 +165,34 @@ function boucle(maintenant) {
         majGeste(brut, main);
     }
 
-    for (const m of [mainGauche, mainDroite]) {
+    for (const m of mains) {
         if (!vues.has(m)) m.reinitialiser();
     }
-    gesteHTML.textContent = `G : ${mainGauche.geste} | D : ${mainDroite.geste}`;
+
+    gesteHTML.textContent = mains.map(m => m.geste).join(' | ');
     video.requestVideoFrameCallback(boucle);
 }
 
-const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
-
-// Pour une main détectée, il faut trouver c'est laquelle
-function choisirMain(centre, dejaPrises) {
-    const libres = [mainGauche, mainDroite].filter(m => !dejaPrises.includes(m));
-
-    // celles qu'on a déja vues : on prend la main plus proche
-    const connues = libres.filter(m => m.centre);
-    if (connues.length > 0) {
-        return connues.reduce((a, b) =>
-            distance(centre, a.centre) < distance(centre, b.centre) ? a : b);
-    }
-
-    // sinon position à l'écran 
-    const parDefaut = mainDroite;
-    if (centre.x > 0.5) {
-        mainGauche
-    } else {
-        mainDroite;
-    }
-    return libres.includes(parDefaut) ? parDefaut : libres[0];
-}
+const SEUIL_SUIVI = 0.3;   // au-delà, ce n'est pas la même main
 
 function affecter(landmarks) {
     const paires = [];
     const prises = [];
 
     for (const points of landmarks) {
-        const main = choisirMain(points[9], prises);
+        const centre = points[9];
+        const libres = mains.filter(m => !prises.includes(m));
+        const proches = libres.filter(m => m.centre && dist(centre, m.centre) < SEUIL_SUIVI);
+
+        let main;
+        if (proches.length > 0) {
+            main = proches.reduce((a, b) =>
+                dist(centre, a.centre) < dist(centre, b.centre) ? a : b);
+        } else {
+            // nouvelle main : on prend une Main sans position, sinon la première libre
+            main = libres.find(m => !m.centre) ?? libres[0];
+        }
+
         prises.push(main);
         paires.push([main, points]);
     }
