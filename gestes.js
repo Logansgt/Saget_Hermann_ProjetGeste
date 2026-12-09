@@ -34,6 +34,7 @@ class Main {
         this.couleur = couleur;
         this.centre = null;
         this.reinitialiser();
+        this.pincement = false;
     }
     reinitialiser() {
         this.geste = "aucun";
@@ -161,7 +162,7 @@ function boucle(maintenant) {
         if (voirPoints.checked) dessinerMain(points, main.couleur);
 
         const mesures = mesurer(points);
-        const brut = classer(mesures, main.geste === 'pincement');
+        const brut = classer(mesures, main);
         majGeste(brut, main);
     }
 
@@ -234,20 +235,22 @@ function mesurer(points) {
 // Étape 5 : reconnaître le geste
 
 
-function classer(mesures, pinceAvant) {
-    const seuil = pinceAvant ? SORTIE_PINCE : ENTREE_PINCE;
+function classer(mesures, main) {
+    const seuil = main.geste === "pincement" ? SORTIE_PINCE : ENTREE_PINCE;
 
     if (mesures.indexLoin && mesures.ecart < seuil) {
-        return 'pincement';
+        main.pincement = true;
+    }else{
+        main.pincement = false;
     }
-    if (mesures.nbTendus === 0) {
-        return 'poing';
-    }
-    if (mesures.nbTendus >= 3) {
-        return 'ouverte';
-    }
+    console.log(main.pincement);
+    return;
+}
 
-    return 'autre';
+function dessiner(main){
+    if(main.pincement){
+        return
+    }
 }
 
 function majGeste(brut, main) {
