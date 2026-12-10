@@ -16,8 +16,8 @@ const voirCamera = document.getElementById('voirCamera');
 const voirPoints = document.getElementById('voirPoints');
 const duree = document.getElementById('duree');
 const gesteHTML = document.getElementById('geste');
-const ENTREE_PINCE = 0.35;
-const SORTIE_PINCE = 0.5;
+const ENTREE_PINCE = 0.2;
+const SORTIE_PINCE = 0.3;
 const STABILITE = 3;
 const peinture = document.getElementById('peinture');
 const ctxPeinture = peinture.getContext('2d');
@@ -165,10 +165,15 @@ function boucle(maintenant) {
         if (voirPoints.checked) dessinerMain(points, main.couleur);
 
         const mesures = mesurer(points);
+        console.log(
+            'ecart', mesures.ecart.toFixed(2),
+            'indexLoin', mesures.indexLoin,
+            'tendus', mesures.nbTendus
+        );
         const brut = classer(mesures, main);
         majGeste(brut, main);
-        dessiner(main); 
-        dessinerCurseur(main,majPoing(main));
+        dessiner(main);
+        dessinerCurseur(main, majPoing(main));
     }
 
     for (const m of mains) {
@@ -211,13 +216,17 @@ function affecter(landmarks) {
 const dist = (pointA, pointB) => Math.hypot(
     (pointA.x - pointB.x) * aspect,
     pointA.y - pointB.y
-);
+);                                                                                                                                         
 
-const tailleMain = (points) => dist(points[0], points[9]);
+const tailleMain = (points) => Math.max(
+    // Pour mieux reconnaitre le pincement de face
+    dist(points[0], points[9]),    // poignet jusque la base du majeur
+    dist(points[5], points[17])    // largeur de la paume
+);
 
 function doigtTendu(points, bout, milieu) {
     return dist(points[bout], points[0]) >
-        dist(points[milieu], points[0]) * 1.1;
+        dist(points[milieu], points[0]) * 0.8;
 }
 
 function mesurer(points) {
@@ -231,7 +240,7 @@ function mesurer(points) {
         .map(([bout, milieu]) => doigtTendu(points, bout, milieu))
         .filter(Boolean).length;
     const indexLoin =
-        dist(points[8], points[0]) > dist(points[5], points[0]) * 1.15;
+        dist(points[8], points[5]) > tailleMain(points) * 0.5;
 
     return { ecart, nbTendus, indexLoin };
 }
@@ -241,12 +250,10 @@ function mesurer(points) {
 
 
 function classer(mesures, main) {
-const seuil = main.geste === "pincement" ? SORTIE_PINCE : ENTREE_PINCE;
-    if (mesures.indexLoin && mesures.ecart < seuil) {
-        main.pincement = true;
-    } else {
-        main.pincement = false;
-    }
+    const seuil = main.geste === 'pincement' ? SORTIE_PINCE : ENTREE_PINCE;
+
+    main.pincement = mesures.ecart < seuil && mesures.nbTendus >= 1;
+
     if (main.pincement) return 'pincement';
     if (mesures.nbTendus === 0) return 'poing';
     return 'autre';
@@ -305,7 +312,7 @@ function majCurseur(main, p) {
 let debutPoing = null;
 
 function majPoing(main) {
-  if (main.geste !== 'poing') {
+    if (main.geste !== 'poing') {
         main.debutPoing = null;
         return 0;
     }
@@ -316,11 +323,11 @@ function majPoing(main) {
 
     if (progression >= 1) {
         effacerDessin();
-        main.debutPoing = performance.now(); 
+        main.debutPoing = performance.now();
         return 0;
     }
     return progression;
-  }
+}
 
 function dessinerCurseur(main, progressionPoing = 0) {
     const c = main.curseur;
@@ -346,7 +353,7 @@ function dessinerCurseur(main, progressionPoing = 0) {
     }
 }
 
-function effacerDessin(){
+function effacerDessin() {
     ctxPeinture.clearRect(0, 0, width, height);
 }
 
