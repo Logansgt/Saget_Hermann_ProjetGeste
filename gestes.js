@@ -21,6 +21,7 @@ const SORTIE_PINCE = 0.5;
 const STABILITE = 3;
 const peinture = document.getElementById('peinture');
 const ctxPeinture = peinture.getContext('2d');
+const DUREE_POING = 2000;
 let detecteur;
 let aspect = 16 / 9;
 
@@ -41,6 +42,7 @@ class Main {
         this.centre = null;
         this.curseur = null;
         this.dernierPoint = null;
+        this.debutPoing = null;
     }
 }
 
@@ -166,7 +168,7 @@ function boucle(maintenant) {
         const brut = classer(mesures, main);
         majGeste(brut, main);
         dessiner(main); 
-        dessinerCurseur(main);
+        dessinerCurseur(main,majPoing(main));
     }
 
     for (const m of mains) {
@@ -240,17 +242,14 @@ function mesurer(points) {
 
 function classer(mesures, main) {
 const seuil = main.geste === "pincement" ? SORTIE_PINCE : ENTREE_PINCE;
-
-    if(main.geste === "poing"){
-        effacerDessin();
-    }
     if (mesures.indexLoin && mesures.ecart < seuil) {
         main.pincement = true;
     } else {
         main.pincement = false;
     }
-    console.log(main.pincement);
-    return main.pincement ? 'pincement' : 'autre'; 
+    if (main.pincement) return 'pincement';
+    if (mesures.nbTendus === 0) return 'poing';
+    return 'autre';
 }
 
 function dessiner(main) {
@@ -302,6 +301,26 @@ function majCurseur(main, p) {
         main.curseur.y += ALPHA * (prise.y - main.curseur.y);
     }
 }
+
+let debutPoing = null;
+
+function majPoing(main) {
+  if (main.geste !== 'poing') {
+        main.debutPoing = null;
+        return 0;
+    }
+    if (main.debutPoing === null) {
+        main.debutPoing = performance.now();
+    }
+    const progression = (performance.now() - main.debutPoing) / DUREE_POING;
+
+    if (progression >= 1) {
+        effacerDessin();
+        main.debutPoing = performance.now(); 
+        return 0;
+    }
+    return progression;
+  }
 
 function dessinerCurseur(main, progressionPoing = 0) {
     const c = main.curseur;
