@@ -139,6 +139,13 @@ main {
   border-radius: 8px;
 }
 
+#gomme {
+  background-color: white;
+  background-size: 80%;
+  background-repeat: no-repeat;
+  background-position: center;
+}
+
 aside {
   background: white;
   border: 1px solid var(--cadre);
