@@ -115,6 +115,7 @@ main {
 
 #calque {
   clip-path: inset(0 0 var(--hauteur-palette) 0);
+  z-index: 2;
 }
 
 #palette {
@@ -131,6 +132,7 @@ main {
   justify-content: center;
   align-items: center;
   gap: 20px;
+  z-index: 1;
 }
 
 .color {
