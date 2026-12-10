@@ -19,9 +19,10 @@ const gesteHTML = document.getElementById('geste');
 const ENTREE_PINCE = 0.35;
 const SORTIE_PINCE = 0.5;
 const STABILITE = 3;
+const peinture = document.getElementById('peinture');
+const ctxPeinture = peinture.getContext('2d');
 let detecteur;
 let aspect = 16 / 9;
-let compte = 0;
 
 
 // Pour reconnaitre les deux mains
@@ -39,6 +40,7 @@ class Main {
         this.compte = 0;
         this.centre = null;
         this.curseur = null;
+        this.dernierPoint = null;
     }
 }
 
@@ -163,6 +165,7 @@ function boucle(maintenant) {
         const mesures = mesurer(points);
         const brut = classer(mesures, main);
         majGeste(brut, main);
+        dessiner(main); 
         dessinerCurseur(main);
     }
 
@@ -236,20 +239,37 @@ function mesurer(points) {
 
 
 function classer(mesures, main) {
-    const seuil = main.geste === "pincement" ? SORTIE_PINCE : ENTREE_PINCE;
+const seuil = main.geste === "pincement" ? SORTIE_PINCE : ENTREE_PINCE;
 
+    if(main.geste === "poing"){
+        effacerDessin();
+    }
     if (mesures.indexLoin && mesures.ecart < seuil) {
         main.pincement = true;
     } else {
         main.pincement = false;
     }
     console.log(main.pincement);
-    return;
+    return main.pincement ? 'pincement' : 'autre'; 
 }
 
 function dessiner(main) {
-    if (main.pincement) {
-        return
+    const c = main.curseur;
+    if (!c) return;
+
+    if (main.geste === 'pincement') {
+        if (main.dernierPoint) {
+            ctxPeinture.beginPath();
+            ctxPeinture.moveTo(main.dernierPoint.x, main.dernierPoint.y);
+            ctxPeinture.lineTo(c.x, c.y);
+            ctxPeinture.strokeStyle = main.couleur;
+            ctxPeinture.lineWidth = 5;
+            ctxPeinture.lineCap = 'round';
+            ctxPeinture.stroke();
+        }
+        main.dernierPoint = { x: c.x, y: c.y };
+    } else {
+        main.dernierPoint = null;
     }
 }
 
@@ -305,6 +325,10 @@ function dessinerCurseur(main, progressionPoing = 0) {
         ctx.lineWidth = 3;
         ctx.stroke();
     }
+}
+
+function effacerDessin(){
+    ctxPeinture.clearRect(0, 0, width, height);
 }
 
 // Étape 7 : attraper, déplacer, déposer
