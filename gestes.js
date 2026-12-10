@@ -36,6 +36,7 @@ class Main {
     constructor(couleur) {
         this.couleur = couleur;
         this.centre = null;
+        this.gomme = false; 
         this.reinitialiser();
         this.pincement = false;
     }
@@ -281,13 +282,23 @@ function dessiner(main) {
     const c = main.curseur;
     if (!c) return;
 
-    if (main.geste === 'pincement') {
+    if (main.geste === 'pincement' && main.pincement) {
+
+        // pincement sur la palette, on change de couleur, on ne dessine pas
+        const cible = caseSous(c);
+        if (cible) {
+            choisirCouleur(main, cible);
+            main.dernierPoint = null;
+            return;
+        }
+
         if (main.dernierPoint) {
+            ctxPeinture.globalCompositeOperation = main.gomme ? 'destination-out' : 'source-over';
             ctxPeinture.beginPath();
             ctxPeinture.moveTo(main.dernierPoint.x, main.dernierPoint.y);
             ctxPeinture.lineTo(c.x, c.y);
             ctxPeinture.strokeStyle = main.couleur;
-            ctxPeinture.lineWidth = 5;
+            ctxPeinture.lineWidth = main.gomme ? 40 : 5;
             ctxPeinture.lineCap = 'round';
             ctxPeinture.stroke();
         }
@@ -328,6 +339,37 @@ function effacerDessin() {
 document.addEventListener('keydown', (e) => {
     if (e.key === 'e') effacerDessin();
 });
+
+
+// Changement de couleur 
+
+const scene = document.getElementById('scene');
+const cases = [...document.querySelectorAll('.color')];
+
+function caseSous(c) {
+    const sr = scene.getBoundingClientRect();
+    const echelle = width / sr.width;   // pixels canvas par pixel écran
+
+    // Palette en coordonnée de canva et case en donnée html
+    return cases.find(el => {
+        const r = el.getBoundingClientRect();
+        const x0 = (r.left - sr.left) * echelle;
+        const x1 = (r.right - sr.left) * echelle;
+        const y0 = (r.top - sr.top) * echelle;
+        const y1 = (r.bottom - sr.top) * echelle;
+        return c.x >= x0 && c.x <= x1 && c.y >= y0 && c.y <= y1;
+    }) ?? null;
+}
+
+function choisirCouleur(main, el) {
+    if (el.id === 'gomme') {
+        main.gomme = true;
+        main.couleur = "white";
+    } else {
+        main.gomme = false;
+        main.couleur = el.style.backgroundColor;
+    }
+}
 
 // Boucle principale 
 
