@@ -18,15 +18,19 @@ const duree = document.getElementById('duree');
 const gesteHTML = document.getElementById('geste');
 const ENTREE_PINCE = 0.2;
 const SORTIE_PINCE = 0.3;
+const SEUIL_SUIVI = 0.3;   // au-delà, ce n'est pas la même main
 const STABILITE = 3;
 const peinture = document.getElementById('peinture');
 const ctxPeinture = peinture.getContext('2d');
 const DUREE_POING = 2000;
 let detecteur;
 let aspect = 16 / 9;
+const ips = document.getElementById('ips');
+let derniereSeconde = performance.now();
+let compteurImages = 0;
 
 
-// Pour reconnaitre les deux mains
+// Pour reconnaitre les deux mains, et leur attribuer des comportements
 
 class Main {
     constructor(couleur) {
@@ -46,9 +50,11 @@ class Main {
     }
 }
 
+// Deux mains de base
+
 const mains = [new Main('lime'), new Main('crimson')];
 
-// Étape 1 : la caméra
+// Démarrer la caméra grâce au boutton
 
 async function demarrerCamera() {
     if (SIMULATION) {
@@ -63,12 +69,23 @@ async function demarrerCamera() {
     return video.videoWidth / video.videoHeight;
 }
 
+demarrer.addEventListener('click', async function () {
+    try {
+        demarrer.setAttribute("disabled", true);
+        detecteur = await chargerModele();
+        aspect = await demarrerCamera();
+        video.requestVideoFrameCallback(boucle);
+    } catch (err) {
+        etat.textContent = "Erreur : " + err.message;
+        demarrer.removeAttribute("disabled");
+    }
+});
+
 voirCamera.addEventListener('change', function () {
     video.hidden = !voirCamera.checked;
 });
 
-
-// Étape 2 : le modèle MediaPipe
+// Modèle mediaPipe
 
 async function chargerModele() {
     if (SIMULATION) {
@@ -91,21 +108,7 @@ async function chargerModele() {
     return detecteur;
 }
 
-demarrer.addEventListener('click', async function () {
-    try {
-        demarrer.setAttribute("disabled", true);
-        detecteur = await chargerModele();
-        aspect = await demarrerCamera();
-        console.log(aspect);
-        video.requestVideoFrameCallback(boucle);
-
-    } catch (err) {
-        etat.textContent = "Erreur : " + err.message;
-        demarrer.removeAttribute("disabled");
-    }
-});
-
-// Étape 3 : la boucle et le dessin de la main
+// -------------- Dessin de la main
 
 function versEcran(point) {
     return {
@@ -114,6 +117,8 @@ function versEcran(point) {
     };
 }
 
+// Segments qui lient les points
+
 const SEGMENTS = [
     [0, 1], [1, 2], [2, 3], [3, 4],
     [0, 5], [5, 6], [6, 7], [7, 8],
@@ -121,6 +126,36 @@ const SEGMENTS = [
     [9, 13], [13, 14], [14, 15], [15, 16],
     [13, 17], [0, 17], [17, 18], [18, 19], [19, 20]
 ];
+
+// Calcul de la taille de la main
+
+const dist = (pointA, pointB) => Math.hypot(
+    (pointA.x - pointB.x) * aspect,
+    pointA.y - pointB.y
+);
+
+const tailleMain = (points) => Math.max(
+    // Pour mieux reconnaitre le pincement de face et normaliser la distance à la caméra
+    dist(points[0], points[9]),    // poignet jusque la base du majeur
+    dist(points[5], points[17])    // largeur de la paume
+);
+
+
+function mesurer(points) {
+
+    // Ecart pouce-index
+    const ecart = dist(points[4], points[8]) / tailleMain(points);
+
+    const doigts = [[8, 6], [12, 10], [16, 14], [20, 18]];
+
+    const nbTendus = doigts
+        .map(([bout, milieu]) => doigtTendu(points, bout, milieu))
+        .filter(Boolean).length;
+    const indexLoin =
+        dist(points[8], points[5]) > tailleMain(points) * 0.5;
+
+    return { ecart, nbTendus, indexLoin };
+}
 
 function dessinerMain(points, couleur) {
     ctx.strokeStyle = couleur;
@@ -145,50 +180,12 @@ function dessinerMain(points, couleur) {
     }
 }
 
-let derniereSeconde = performance.now();
-let compteurImages = 0;
 
-
-function boucle(maintenant) {
-    const debut = performance.now();
-    const res = detecteur.detectForVideo(video, maintenant);
-    duree.textContent = (performance.now() - debut).toFixed(2) + " ms";
-    ctx.clearRect(0, 0, width, height);
-
-    const vues = new Set();
-
-    for (const [main, points] of affecter(res.landmarks)) {
-        vues.add(main);
-        main.centre = points[9];
-        majCurseur(main, points);
-
-        if (voirPoints.checked) dessinerMain(points, main.couleur);
-
-        const mesures = mesurer(points);
-        console.log(
-            'ecart', mesures.ecart.toFixed(2),
-            'indexLoin', mesures.indexLoin,
-            'tendus', mesures.nbTendus
-        );
-        const brut = classer(mesures, main);
-        majGeste(brut, main);
-        dessiner(main);
-        dessinerCurseur(main, majPoing(main));
-    }
-
-    for (const m of mains) {
-        if (!vues.has(m)) m.reinitialiser();
-    }
-
-    gesteHTML.textContent = mains.map(m => m.geste).join(' | ');
-    video.requestVideoFrameCallback(boucle);
-}
-
-const SEUIL_SUIVI = 0.3;   // au-delà, ce n'est pas la même main
+// Affectation des deux mains
 
 function affecter(landmarks) {
-    const paires = [];
-    const prises = [];
+    const paires = []; // liste de [Main, points] qu'on renvoie
+    const prises = []; // Main déjà attribuées à cette image
 
     for (const points of landmarks) {
         const centre = points[9];
@@ -196,6 +193,7 @@ function affecter(landmarks) {
         const proches = libres.filter(m => m.centre && dist(centre, m.centre) < SEUIL_SUIVI);
 
         let main;
+        // Quel pinceau donner à quel main
         if (proches.length > 0) {
             main = proches.reduce((a, b) =>
                 dist(centre, a.centre) < dist(centre, b.centre) ? a : b);
@@ -211,43 +209,7 @@ function affecter(landmarks) {
 }
 
 
-// Étape 4 : mesurer la main
-
-const dist = (pointA, pointB) => Math.hypot(
-    (pointA.x - pointB.x) * aspect,
-    pointA.y - pointB.y
-);                                                                                                                                         
-
-const tailleMain = (points) => Math.max(
-    // Pour mieux reconnaitre le pincement de face
-    dist(points[0], points[9]),    // poignet jusque la base du majeur
-    dist(points[5], points[17])    // largeur de la paume
-);
-
-function doigtTendu(points, bout, milieu) {
-    return dist(points[bout], points[0]) >
-        dist(points[milieu], points[0]) * 0.8;
-}
-
-function mesurer(points) {
-
-    // Ecart pouce-index
-    const ecart = dist(points[4], points[8]) / tailleMain(points);
-
-    const doigts = [[8, 6], [12, 10], [16, 14], [20, 18]];
-
-    const nbTendus = doigts
-        .map(([bout, milieu]) => doigtTendu(points, bout, milieu))
-        .filter(Boolean).length;
-    const indexLoin =
-        dist(points[8], points[5]) > tailleMain(points) * 0.5;
-
-    return { ecart, nbTendus, indexLoin };
-}
-
-
-// Étape 5 : reconnaître le geste
-
+// - Reconaitre le geste et modifier le geste
 
 function classer(mesures, main) {
     const seuil = main.geste === 'pincement' ? SORTIE_PINCE : ENTREE_PINCE;
@@ -259,24 +221,9 @@ function classer(mesures, main) {
     return 'autre';
 }
 
-function dessiner(main) {
-    const c = main.curseur;
-    if (!c) return;
-
-    if (main.geste === 'pincement') {
-        if (main.dernierPoint) {
-            ctxPeinture.beginPath();
-            ctxPeinture.moveTo(main.dernierPoint.x, main.dernierPoint.y);
-            ctxPeinture.lineTo(c.x, c.y);
-            ctxPeinture.strokeStyle = main.couleur;
-            ctxPeinture.lineWidth = 5;
-            ctxPeinture.lineCap = 'round';
-            ctxPeinture.stroke();
-        }
-        main.dernierPoint = { x: c.x, y: c.y };
-    } else {
-        main.dernierPoint = null;
-    }
+function doigtTendu(points, bout, milieu) {
+    return dist(points[bout], points[0]) >
+        dist(points[milieu], points[0]) * 0.8;
 }
 
 function majGeste(brut, main) {
@@ -291,8 +238,6 @@ function majGeste(brut, main) {
         }
     }
 }
-
-// Étape 6 : le curseur
 
 const ALPHA = 0.5;
 
@@ -329,6 +274,29 @@ function majPoing(main) {
     return progression;
 }
 
+// --------- Dessin
+
+
+function dessiner(main) {
+    const c = main.curseur;
+    if (!c) return;
+
+    if (main.geste === 'pincement') {
+        if (main.dernierPoint) {
+            ctxPeinture.beginPath();
+            ctxPeinture.moveTo(main.dernierPoint.x, main.dernierPoint.y);
+            ctxPeinture.lineTo(c.x, c.y);
+            ctxPeinture.strokeStyle = main.couleur;
+            ctxPeinture.lineWidth = 5;
+            ctxPeinture.lineCap = 'round';
+            ctxPeinture.stroke();
+        }
+        main.dernierPoint = { x: c.x, y: c.y };
+    } else {
+        main.dernierPoint = null;
+    }
+}
+
 function dessinerCurseur(main, progressionPoing = 0) {
     const c = main.curseur;
     if (!c) return;
@@ -357,8 +325,44 @@ function effacerDessin() {
     ctxPeinture.clearRect(0, 0, width, height);
 }
 
-// Étape 7 : attraper, déplacer, déposer
+document.addEventListener('keydown', (e) => {
+    if (e.key === 'e') effacerDessin();
+});
 
-// Étape 8 : les zones et le score
+// Boucle principale 
 
-// Étape 9 : poing maintenu une seconde
+function boucle(maintenant) {
+    const debut = performance.now();
+    const res = detecteur.detectForVideo(video, maintenant);
+    duree.textContent = (performance.now() - debut).toFixed(2) + " ms";
+    ctx.clearRect(0, 0, width, height);
+
+    const vues = new Set();
+
+    for (const [main, points] of affecter(res.landmarks)) {
+        vues.add(main);
+        main.centre = points[9];
+        majCurseur(main, points);
+
+        if (voirPoints.checked) dessinerMain(points, main.couleur);
+
+        const mesures = mesurer(points);
+        const brut = classer(mesures, main);
+        majGeste(brut, main);
+        dessiner(main);
+        dessinerCurseur(main, majPoing(main));
+    }
+
+    for (const m of mains) {
+        if (!vues.has(m)) m.reinitialiser();
+    }
+
+    gesteHTML.textContent = mains.map(m => m.geste).join(' | ');
+    compteurImages++;
+    if (maintenant - derniereSeconde >= 1000) {
+        ips.textContent = compteurImages;
+        compteurImages = 0;
+        derniereSeconde = maintenant;
+    }
+    video.requestVideoFrameCallback(boucle);
+}
