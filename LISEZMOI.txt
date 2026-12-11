@@ -1,0 +1,18 @@
+Projet : la peinture gestuelle - R5-06 Programmation multimédia
+HERMANN Taïno - SAGET Logan
+
+Pour lancer l'application, démarrez d'abord un serveur local puis ouvrez la page HTML "index.html" sur le localhost.
+
+Ensuite, cliquez sur "Démarrer" et autorisez la caméra.
+
+C'est bon, l'application est prête à être utilisée.
+
+Comment jouer ?
+
+Sur la zone de dessin :
+ - Pincer : Pose le pinceau
+ - Relâcher : Relève le pinceau
+ - Poing fermé : Réinitialiser
+
+Sur la palette :
+ - Pincer Sélectionner une couleur
